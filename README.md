@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI-Vision
 
-## Getting Started
+Application web d'analyse corporelle et d'essayage virtuel, inspirée d'une interface type « Terminator ».
 
-First, run the development server:
+## Fonctionnalités
+
+### Mode Scan Corporel
+- Accès caméra frontale en temps réel
+- Détection de pose via **MediaPipe Pose Landmarker**
+- Calibration par la taille réelle de l'utilisateur (cm)
+- Estimation des mensurations : épaules, poitrine, taille, hanches, entrejambe, bras
+- Overlay HUD avec squelette animé, lignes de mesure et effet scan
+- Profil sauvegardé localement (localStorage)
+
+### Mode Scan Vêtement
+- Caméra arrière pour scanner des vêtements en magasin ou sur une personne
+- Deux cibles : **mur/portant** (détection couleur) ou **personne** (pose + zone vêtement)
+- Comparaison automatique avec votre profil morphologique
+- Verdict : parfait / bon / serré / large / incompatible
+
+## Démarrage
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Ouvrir [http://localhost:3000](http://localhost:3000) — **HTTPS ou localhost requis** pour l'accès caméra.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Stack technique
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Couche | Technologie |
+|--------|-------------|
+| Framework | Next.js 16 + React 19 + TypeScript |
+| Style | Tailwind CSS 4 |
+| Pose IA | MediaPipe Tasks Vision (WASM, GPU) |
+| Stockage | localStorage |
 
-## Learn More
+## Architecture
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+├── app/              # Pages Next.js
+├── components/
+│   ├── scan/         # BodyScanMode, ClothingScanMode, VisionCanvas
+│   └── ui/           # HUD, ModeSelector
+├── hooks/            # useCamera, usePoseDetection
+├── lib/
+│   ├── measurements.ts      # Calcul mensurations depuis landmarks
+│   ├── fit-analysis.ts      # Comparaison vêtement ↔ corps
+│   ├── garment-detection.ts # Détection vêtement (pose + statique)
+│   └── storage.ts           # Persistance profil
+└── types/            # Types TypeScript
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Limitations actuelles (MVP)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Les mensurations sont des **estimations** basées sur la pose 2D + calibration taille ; la précision dépend de la posture, de l'éclairage et de la distance.
+- La détection de vêtements sur mur utilise une heuristique couleur (pas encore de modèle YOLO/SAM dédié).
+- Pas de backend : tout tourne dans le navigateur.
+- Nécessite un navigateur moderne (Chrome, Edge, Safari récent).
 
-## Deploy on Vercel
+## Pistes d'amélioration
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. **Depth / LiDAR** (iPhone Pro) pour mensurations 3D plus précises
+2. **Modèle de segmentation vêtement** (SAM, Fashionpedia) pour détection boutique
+3. **Base de données tailles** (S/M/L par marque) pour recommandations catalogue
+4. **Backend** pour synchroniser le profil multi-appareils
+5. **Réalité augmentée** : superposition virtuelle du vêtement sur le corps
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Licence
+
+MIT
