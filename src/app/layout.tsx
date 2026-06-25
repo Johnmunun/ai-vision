@@ -18,6 +18,13 @@ export const metadata: Metadata = {
     "Scannez votre corps, enregistrez vos mensurations et analysez si les vêtements vous conviennent.",
 };
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  viewportFit: "cover" as const,
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{

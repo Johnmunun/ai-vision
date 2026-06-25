@@ -21,6 +21,27 @@ body {
   color: var(--foreground);
   font-family: var(--font-mono), monospace;
   overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Zone tactile mobile */
+.touch-manipulation {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Panneau de contrôles au-dessus de tout */
+.controls-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  pointer-events: auto;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 .mirror {
@@ -35,7 +56,7 @@ body {
   backdrop-filter: blur(8px);
 }
 
-/* Scanline effect overlay */
+/* Scanline effect overlay — ne bloque pas les touches */
 body::after {
   content: "";
   position: fixed;
@@ -47,8 +68,8 @@ body::after {
     rgba(0, 255, 136, 0.015) 2px,
     rgba(0, 255, 136, 0.015) 4px
   );
-  pointer-events: none;
-  z-index: 9999;
+  pointer-events: none !important;
+  z-index: 1;
 }
 
 @keyframes pulse-glow {

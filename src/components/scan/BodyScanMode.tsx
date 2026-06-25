@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VisionCanvas } from "@/components/scan/VisionCanvas";
+import { CameraFlipButton } from "@/components/ui/CameraFlipButton";
 import { HUD, MeasurementsHUD } from "@/components/ui/HUD";
 import { useCamera } from "@/hooks/useCamera";
 import { usePoseDetection } from "@/hooks/usePoseDetection";
 import { averageMeasurements, estimateMeasurements } from "@/lib/measurements";
+import { sounds } from "@/lib/sounds";
 import type { BodyMeasurements, UserProfile } from "@/types";
 
 interface BodyScanModeProps {
@@ -17,7 +19,7 @@ const SCAN_DURATION_MS = 5000;
 const SAMPLE_INTERVAL_MS = 200;
 
 export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps) {
-  const { videoRef, isReady, error, start, stop } = useCamera("user");
+  const { videoRef, facingMode, flipCamera, isReady, error } = useCamera("user");
   const { landmarks, isLoading, error: poseError, startDetection, stopDetection } =
     usePoseDetection();
 
@@ -33,18 +35,14 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
 
   const samplesRef = useRef<BodyMeasurements[]>([]);
   const scanStartRef = useRef(0);
-
-  useEffect(() => {
-    start();
-    return () => stop();
-  }, [start, stop]);
+  const lastTickRef = useRef(0);
 
   useEffect(() => {
     if (isReady && videoRef.current && !isLoading) {
       startDetection(videoRef.current);
     }
     return () => stopDetection();
-  }, [isReady, isLoading, videoRef, startDetection, stopDetection]);
+  }, [isReady, isLoading, videoRef, startDetection, stopDetection, facingMode]);
 
   useEffect(() => {
     if (!landmarks || !videoRef.current || phase !== "scanning") return;
@@ -68,7 +66,13 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
     }
 
     const elapsed = Date.now() - scanStartRef.current;
-    setScanProgress(Math.min(100, (elapsed / SCAN_DURATION_MS) * 100));
+    const progress = Math.min(100, (elapsed / SCAN_DURATION_MS) * 100);
+    setScanProgress(progress);
+
+    if (Math.floor(progress / 20) > lastTickRef.current) {
+      lastTickRef.current = Math.floor(progress / 20);
+      sounds.scanTick();
+    }
 
     if (elapsed >= SCAN_DURATION_MS) {
       const avg = averageMeasurements(samplesRef.current);
@@ -76,14 +80,17 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
         setFinalMeasurements(avg);
         setPhase("done");
         stopDetection();
+        sounds.scanComplete();
       }
     }
   }, [landmarks, phase, userHeight, videoRef, stopDetection]);
 
   const startScan = useCallback(() => {
     if (!name.trim()) return;
+    sounds.scanStart();
     samplesRef.current = [];
     scanStartRef.current = Date.now();
+    lastTickRef.current = 0;
     setScanProgress(0);
     setPhase("scanning");
     setFinalMeasurements(null);
@@ -91,6 +98,7 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
 
   const saveProfile = useCallback(() => {
     if (!finalMeasurements) return;
+    sounds.tap();
     const profile: UserProfile = {
       id: existingProfile?.id ?? crypto.randomUUID(),
       name: name.trim(),
@@ -108,7 +116,7 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
     <div className="relative h-full w-full overflow-hidden bg-black">
       <video
         ref={videoRef}
-        className="h-full w-full object-cover mirror"
+        className={`h-full w-full object-cover ${facingMode === "user" ? "mirror" : ""}`}
         playsInline
         muted
       />
@@ -137,8 +145,11 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
         <MeasurementsHUD measurements={displayMeasurements} visible />
       )}
 
-      {/* Panneau de configuration */}
-      <div className="absolute bottom-0 left-0 right-0 z-20 p-4">
+      <div className="pointer-events-none absolute right-4 top-20 z-40">
+        <CameraFlipButton onFlip={flipCamera} facingMode={facingMode} />
+      </div>
+
+      <div className="controls-panel p-4">
         {phase === "setup" && (
           <div className="mx-auto max-w-md space-y-3 rounded-lg border border-neon-green/30 bg-black/90 p-4 backdrop-blur">
             <p className="font-mono text-xs text-neon-green/70">
@@ -150,15 +161,18 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
               placeholder="Votre prénom"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded border border-neon-green/30 bg-black px-3 py-2 font-mono text-sm text-neon-green placeholder:text-neon-green/30 focus:border-neon-green focus:outline-none"
+              className="w-full rounded border border-neon-green/30 bg-black px-3 py-3 font-mono text-base text-neon-green placeholder:text-neon-green/30 focus:border-neon-green focus:outline-none"
             />
             <div className="flex gap-2">
               {(["homme", "femme", "autre"] as const).map((g) => (
                 <button
                   key={g}
                   type="button"
-                  onClick={() => setGender(g)}
-                  className={`flex-1 rounded border py-2 font-mono text-xs uppercase ${
+                  onClick={() => {
+                    sounds.tap();
+                    setGender(g);
+                  }}
+                  className={`touch-manipulation min-h-11 flex-1 rounded border py-2 font-mono text-xs uppercase active:scale-95 ${
                     gender === g
                       ? "border-neon-green bg-neon-green/10 text-neon-green"
                       : "border-neon-green/20 text-neon-green/40"
@@ -183,8 +197,8 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
             <button
               type="button"
               onClick={startScan}
-              disabled={!name.trim() || isLoading}
-              className="w-full rounded bg-neon-green/20 py-3 font-mono text-sm uppercase tracking-widest text-neon-green transition hover:bg-neon-green/30 disabled:opacity-40"
+              disabled={!name.trim()}
+              className="touch-manipulation w-full min-h-14 rounded bg-neon-green/30 py-4 font-mono text-sm font-bold uppercase tracking-widest text-neon-green active:scale-[0.98] disabled:opacity-40"
             >
               {isLoading ? "Chargement IA..." : "Lancer le scan"}
             </button>
@@ -192,7 +206,7 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
         )}
 
         {phase === "scanning" && (
-          <div className="text-center font-mono text-xs text-neon-green/70">
+          <div className="text-center font-mono text-sm text-neon-green/70">
             Restez immobile — scan en cours ({Math.round(scanProgress)}%)
           </div>
         )}
@@ -205,14 +219,17 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
             <button
               type="button"
               onClick={saveProfile}
-              className="w-full rounded bg-neon-green py-3 font-mono text-sm font-bold uppercase tracking-widest text-black transition hover:bg-neon-green/90"
+              className="touch-manipulation w-full min-h-14 rounded bg-neon-green py-4 font-mono text-sm font-bold uppercase tracking-widest text-black active:scale-[0.98]"
             >
               Confirmer &amp; continuer
             </button>
             <button
               type="button"
-              onClick={() => setPhase("setup")}
-              className="w-full py-2 font-mono text-xs text-neon-green/50 hover:text-neon-green"
+              onClick={() => {
+                sounds.tap();
+                setPhase("setup");
+              }}
+              className="touch-manipulation w-full min-h-11 py-2 font-mono text-xs text-neon-green/50 active:text-neon-green"
             >
               Rescanner
             </button>
@@ -221,8 +238,8 @@ export function BodyScanMode({ onComplete, existingProfile }: BodyScanModeProps)
       </div>
 
       {(error || poseError) && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80">
-          <p className="font-mono text-sm text-red-400">{error || poseError}</p>
+        <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
+          <p className="text-center font-mono text-sm text-red-400">{error || poseError}</p>
         </div>
       )}
     </div>

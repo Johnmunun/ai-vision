@@ -5,6 +5,7 @@ import { BodyScanMode } from "@/components/scan/BodyScanMode";
 import { ClothingScanMode } from "@/components/scan/ClothingScanMode";
 import { ModeSelector } from "@/components/ui/ModeSelector";
 import { clearProfile, loadProfile, saveProfile } from "@/lib/storage";
+import { sounds } from "@/lib/sounds";
 import type { ScanMode, UserProfile } from "@/types";
 
 export function VisionApp() {
@@ -38,19 +39,27 @@ export function VisionApp() {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-black">
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-black">
       {/* Header */}
-      <div className="absolute left-0 right-0 top-0 z-30 flex items-center justify-between p-4">
-        <ModeSelector
-          mode={mode}
-          onModeChange={setMode}
-          hasProfile={!!profile}
-        />
+      <div className="pointer-events-none absolute left-0 right-0 top-0 z-30 flex items-center justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))]">
+        <div className="pointer-events-auto">
+          <ModeSelector
+            mode={mode}
+            onModeChange={(m) => {
+              sounds.tap();
+              setMode(m);
+            }}
+            hasProfile={!!profile}
+          />
+        </div>
         {profile && (
           <button
             type="button"
-            onClick={handleReset}
-            className="font-mono text-[10px] uppercase text-white/30 hover:text-red-400"
+            onClick={() => {
+              sounds.tap();
+              handleReset();
+            }}
+            className="touch-manipulation pointer-events-auto min-h-10 px-2 font-mono text-[10px] uppercase text-white/30 active:text-red-400"
           >
             Reset profil
           </button>

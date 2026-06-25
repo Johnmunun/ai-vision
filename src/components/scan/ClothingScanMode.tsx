@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VisionCanvas } from "@/components/scan/VisionCanvas";
+import { CameraFlipButton } from "@/components/ui/CameraFlipButton";
 import { HUD } from "@/components/ui/HUD";
 import { useCamera } from "@/hooks/useCamera";
 import { usePoseDetection } from "@/hooks/usePoseDetection";
 import { analyzeFit } from "@/lib/fit-analysis";
 import { detectGarmentOnPerson, detectStaticGarment } from "@/lib/garment-detection";
+import { sounds } from "@/lib/sounds";
 import type { BBox } from "@/lib/garment-detection";
 import type { FitAnalysis, GarmentMeasurements, UserProfile } from "@/types";
 
@@ -15,7 +17,7 @@ interface ClothingScanModeProps {
 }
 
 export function ClothingScanMode({ profile }: ClothingScanModeProps) {
-  const { videoRef, isReady, error, start, stop } = useCamera("environment");
+  const { videoRef, facingMode, flipCamera, isReady, error } = useCamera("environment");
   const { landmarks, isLoading, error: poseError, startDetection, stopDetection } =
     usePoseDetection();
 
@@ -27,18 +29,14 @@ export function ClothingScanMode({ profile }: ClothingScanModeProps) {
 
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
   const analyzeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    start();
-    return () => stop();
-  }, [start, stop]);
+  const lastVerdictRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (isReady && videoRef.current && !isLoading) {
       startDetection(videoRef.current);
     }
     return () => stopDetection();
-  }, [isReady, isLoading, videoRef, startDetection, stopDetection]);
+  }, [isReady, isLoading, videoRef, startDetection, stopDetection, facingMode]);
 
   const analyzeFrame = useCallback(() => {
     const video = videoRef.current;
@@ -76,18 +74,35 @@ export function ClothingScanMode({ profile }: ClothingScanModeProps) {
     if (detection) {
       setGarmentBBox(detection.bbox);
       setGarment(detection.garment);
-      setFitResult(analyzeFit(profile.measurements, detection.garment));
+      const fit = analyzeFit(profile.measurements, detection.garment);
+      setFitResult(fit);
+
+      if (fit.verdict !== lastVerdictRef.current) {
+        lastVerdictRef.current = fit.verdict;
+        if (fit.verdict === "parfait" || fit.verdict === "bon") {
+          sounds.match();
+        } else if (fit.verdict === "incompatible" || fit.verdict === "serre") {
+          sounds.noMatch();
+        }
+      }
     }
   }, [landmarks, profile, targetMode, videoRef]);
 
   const toggleAnalyzing = useCallback(() => {
+    sounds.tap();
     if (isAnalyzing) {
       if (analyzeIntervalRef.current) clearInterval(analyzeIntervalRef.current);
       setIsAnalyzing(false);
+      lastVerdictRef.current = null;
     } else {
+      sounds.analyzeStart();
       setIsAnalyzing(true);
+      lastVerdictRef.current = null;
       analyzeFrame();
-      analyzeIntervalRef.current = setInterval(analyzeFrame, 500);
+      analyzeIntervalRef.current = setInterval(() => {
+        sounds.scanTick();
+        analyzeFrame();
+      }, 500);
     }
   }, [isAnalyzing, analyzeFrame]);
 
@@ -114,7 +129,7 @@ export function ClothingScanMode({ profile }: ClothingScanModeProps) {
     <div className="relative h-full w-full overflow-hidden bg-black">
       <video
         ref={videoRef}
-        className="h-full w-full object-cover"
+        className={`h-full w-full object-cover ${facingMode === "user" ? "mirror" : ""}`}
         playsInline
         muted
       />
@@ -131,17 +146,24 @@ export function ClothingScanMode({ profile }: ClothingScanModeProps) {
 
       <HUD
         title="ANALYSE VÊTEMENT"
-        status={isAnalyzing ? "SCAN ACTIF" : "EN ATTENTE"}
+        status={isAnalyzing ? "SCAN ACTIF" : isLoading ? "CHARGEMENT IA..." : "EN ATTENTE"}
         statusColor={isAnalyzing ? "text-neon-cyan" : "text-neon-green/50"}
       />
 
-      <div className="absolute bottom-0 left-0 right-0 z-20 space-y-3 p-4">
-        {/* Sélecteur de cible */}
+      {/* Bouton retourner caméra */}
+      <div className="pointer-events-none absolute right-4 top-20 z-40">
+        <CameraFlipButton onFlip={flipCamera} facingMode={facingMode} />
+      </div>
+
+      <div className="controls-panel space-y-3 p-4">
         <div className="flex justify-center gap-2">
           <button
             type="button"
-            onClick={() => setTargetMode("static")}
-            className={`rounded border px-3 py-1.5 font-mono text-[10px] uppercase ${
+            onClick={() => {
+              sounds.tap();
+              setTargetMode("static");
+            }}
+            className={`touch-manipulation min-h-11 rounded border px-4 py-2.5 font-mono text-xs uppercase active:scale-95 ${
               targetMode === "static"
                 ? "border-neon-cyan bg-neon-cyan/10 text-neon-cyan"
                 : "border-white/20 text-white/40"
@@ -151,8 +173,11 @@ export function ClothingScanMode({ profile }: ClothingScanModeProps) {
           </button>
           <button
             type="button"
-            onClick={() => setTargetMode("person")}
-            className={`rounded border px-3 py-1.5 font-mono text-[10px] uppercase ${
+            onClick={() => {
+              sounds.tap();
+              setTargetMode("person");
+            }}
+            className={`touch-manipulation min-h-11 rounded border px-4 py-2.5 font-mono text-xs uppercase active:scale-95 ${
               targetMode === "person"
                 ? "border-neon-cyan bg-neon-cyan/10 text-neon-cyan"
                 : "border-white/20 text-white/40"
@@ -162,7 +187,6 @@ export function ClothingScanMode({ profile }: ClothingScanModeProps) {
           </button>
         </div>
 
-        {/* Résultat */}
         {fitResult && garment && (
           <div className="mx-auto max-w-md rounded-lg border border-neon-cyan/30 bg-black/90 p-4 backdrop-blur">
             <div className="flex items-center justify-between">
@@ -193,18 +217,13 @@ export function ClothingScanMode({ profile }: ClothingScanModeProps) {
         <button
           type="button"
           onClick={toggleAnalyzing}
-          disabled={isLoading}
-          className={`mx-auto block w-full max-w-md rounded py-3 font-mono text-sm uppercase tracking-widest transition ${
+          className={`touch-manipulation mx-auto block min-h-14 w-full max-w-md rounded py-4 font-mono text-sm font-bold uppercase tracking-widest active:scale-[0.98] ${
             isAnalyzing
-              ? "bg-red-500/20 text-red-400"
-              : "bg-neon-cyan/20 text-neon-cyan hover:bg-neon-cyan/30"
+              ? "bg-red-500/30 text-red-400"
+              : "bg-neon-cyan/30 text-neon-cyan"
           }`}
         >
-          {isLoading
-            ? "Chargement IA..."
-            : isAnalyzing
-              ? "Arrêter l'analyse"
-              : "Analyser le vêtement"}
+          {isAnalyzing ? "Arrêter l'analyse" : "Analyser le vêtement"}
         </button>
 
         <p className="text-center font-mono text-[10px] text-white/30">
@@ -214,8 +233,8 @@ export function ClothingScanMode({ profile }: ClothingScanModeProps) {
       </div>
 
       {(error || poseError) && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80">
-          <p className="font-mono text-sm text-red-400">{error || poseError}</p>
+        <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
+          <p className="text-center font-mono text-sm text-red-400">{error || poseError}</p>
         </div>
       )}
     </div>

@@ -14,7 +14,7 @@ export function ModeSelector({ mode, onModeChange, hasProfile }: ModeSelectorPro
       <button
         type="button"
         onClick={() => onModeChange("body")}
-        className={`rounded-md px-4 py-2 font-mono text-xs uppercase tracking-wider transition-all ${
+        className={`touch-manipulation min-h-11 rounded-md px-4 py-2.5 font-mono text-xs uppercase tracking-wider active:scale-95 ${
           mode === "body"
             ? "bg-neon-green/20 text-neon-green shadow-[0_0_12px_rgba(0,255,136,0.3)]"
             : "text-neon-green/50 hover:text-neon-green"
@@ -27,7 +27,7 @@ export function ModeSelector({ mode, onModeChange, hasProfile }: ModeSelectorPro
         onClick={() => onModeChange("clothing")}
         disabled={!hasProfile}
         title={!hasProfile ? "Scannez d'abord votre corps" : undefined}
-        className={`rounded-md px-4 py-2 font-mono text-xs uppercase tracking-wider transition-all ${
+        className={`touch-manipulation min-h-11 rounded-md px-4 py-2.5 font-mono text-xs uppercase tracking-wider active:scale-95 ${
           mode === "clothing"
             ? "bg-neon-cyan/20 text-neon-cyan shadow-[0_0_12px_rgba(0,212,255,0.3)]"
             : hasProfile
